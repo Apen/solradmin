@@ -8,7 +8,9 @@ return [
     'system_solradmin' => [
         'parent' => 'system',
         'extensionName' => 'solradmin',
-        'labels' => 'LLL:EXT:solradmin/Resources/Private/Language/locallang.xlf:module.title',
+        'labels' => [
+            'title' => 'LLL:EXT:solradmin/Resources/Private/Language/locallang.xlf:module.title',
+        ],
         'iconIdentifier' => 'solradmin-main',
         'controllerActions' => [
             AdminController::class => 'list,detail,delete',
