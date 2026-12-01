@@ -13,28 +13,13 @@
       "homepage": "https://www.site-ngo.fr"
     }
   ],
-  "license": "GPL-2.0+",
+  "license": "GPL-2.0-or-later",
   "require": {
-    "php": ">=8.1",
-    "typo3/cms-core": "^12||^13"
-  },
-  "scripts": {
-    "php:ecs": ".Build/bin/ecs check . --config ./Build/ecs.php --fix --ansi",
-    "php:ecsdry": ".Build/bin/ecs check . --config ./Build/ecs.php --ansi",
-    "php:fix": ".Build/bin/php-cs-fixer --config=./Build/.php_cs fix .",
-    "php:lint": "find . -name '*.php' -print0 | xargs -0 -n 1 -P 4 php -l",
-    "php:phpstan": ".Build/bin/phpstan analyse . -c  ./Build/phpstan.neon --ansi",
-    "php:rector": ".Build/bin/rector process . -c  ./Build/rector.php --ansi",
-    "php:rectordry": ".Build/bin/rector process . -c  ./Build/rector.php --dry-run --ansi"
-  },
-  "require-dev": {
-    "friendsofphp/php-cs-fixer": "^3",
-    "saschaegerer/phpstan-typo3": "^1",
-    "typo3/testing-framework": "dev-main",
-    "ssch/typo3-rector": "^1",
-    "nikic/php-parser": "^4",
-    "helmich/typo3-typoscript-lint": "^3",
-    "symplify/easy-coding-standard": "^11"
+    "php": "^8.2",
+    "typo3/cms-backend": "^13.4 || ^14.3",
+    "typo3/cms-core": "^13.4 || ^14.3",
+    "typo3/cms-extbase": "^13.4 || ^14.3",
+    "typo3/cms-fluid": "^13.4 || ^14.3"
   },
   "autoload": {
     "psr-4": {
@@ -43,19 +28,7 @@
   },
   "extra": {
     "typo3/cms": {
-      "app-dir": ".Build",
-      "web-dir": ".Build/public",
       "extension-key": "solradmin"
-    }
-  },
-  "config": {
-    "vendor-dir": ".Build/vendor",
-    "bin-dir": ".Build/bin",
-    "allow-plugins": {
-      "typo3/class-alias-loader": true,
-      "typo3/cms-composer-installers": true,
-      "dealerdirect/phpcodesniffer-composer-installer": true,
-      "composer/package-versions-deprecated": true
     }
   }
 }

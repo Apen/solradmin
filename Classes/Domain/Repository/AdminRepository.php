@@ -4,77 +4,99 @@ declare(strict_types=1);
 
 namespace Sng\Solradmin\Domain\Repository;
 
-use function GuzzleHttp\json_decode;
+use GuzzleHttp\Exception\GuzzleException;
 use Sng\Solradmin\Domain\Model\Dto\SolrDemand;
 use TYPO3\CMS\Core\Http\RequestFactory;
-use TYPO3\CMS\Core\Utility\GeneralUtility;
 
 class AdminRepository
 {
-    /**
-     * @param \Sng\Solradmin\Domain\Model\Dto\SolrDemand $demand
-     * @return object|null
-     */
-    public function findAll(SolrDemand $demand): ?object
-    {
-        return $this->getUrl($this->buildSelectUrl($demand));
+    public function __construct(
+        private readonly RequestFactory $requestFactory
+    ) {
     }
 
     /**
-     * @param \Sng\Solradmin\Domain\Model\Dto\SolrDemand $demand
-     * @param string                                     $id
+     * @return array{numFound: int, docs: list<array<string, mixed>>}|null
      */
-    public function remove(SolrDemand $demand, string $id): void
+    public function findAll(SolrDemand $demand): ?array
     {
-        $url = $this->buildBaseUrl($demand) . 'update';
-        $requestFactory = GeneralUtility::makeInstance(RequestFactory::class);
-        $additionalOptions = [
-            'headers' => [
-                'Cache-Control' => 'no-cache',
-                'Content-type' => 'text/xml'
-            ],
-            'body' => '<delete><query>id:' . $id . '</query></delete>'
-        ];
-        $response = $requestFactory->request($url, 'POST', $additionalOptions);
-        $additionalOptions['body'] = '<commit />';
-        $response = $requestFactory->request($url, 'POST', $additionalOptions);
-    }
-
-    /**
-     * @param \Sng\Solradmin\Domain\Model\Dto\SolrDemand $demand
-     * @return string
-     */
-    public function buildBaseUrl(SolrDemand $demand): string
-    {
-        return $demand->getScheme() . '://' . $demand->getHost() . ':' . $demand->getPort() . $demand->getPath();
-    }
-
-    /**
-     * @param \Sng\Solradmin\Domain\Model\Dto\SolrDemand $demand
-     * @return string
-     */
-    public function buildSelectUrl(SolrDemand $demand): string
-    {
-        $url = $this->buildBaseUrl($demand);
-        $url .= 'select?q=' . $demand->getQuery();
-        $url .= '&rows=' . $demand->getLimit();
-        $url .= '&start=' . $demand->getStart();
-        $url .= '&fl=' . $demand->getFieldList();
-        return $url;
-    }
-
-    /**
-     * @param string $url
-     * @return object|null
-     */
-    protected function getUrl(string $url): ?object
-    {
-        $requestFactory = GeneralUtility::makeInstance(RequestFactory::class);
-        $response = $requestFactory->request($url);
-        if ($response->getStatusCode() === 200) {
-            return \GuzzleHttp\json_decode($response->getBody()->getContents());
+        if ($demand->getConnection() === '') {
+            return null;
         }
 
-        return null;
+        try {
+            $response = $this->requestFactory->request($this->buildSelectUrl($demand), 'GET', [
+                'http_errors' => false,
+            ]);
+        } catch (GuzzleException) {
+            return null;
+        }
+
+        if ($response->getStatusCode() !== 200) {
+            return null;
+        }
+
+        $payload = json_decode($response->getBody()->getContents());
+        $results = is_object($payload) ? ($payload->response ?? null) : null;
+        if (!is_object($results) || !is_int($results->numFound ?? null) || !is_array($results->docs ?? null)) {
+            return null;
+        }
+
+        $documents = [];
+        foreach ($results->docs as $document) {
+            if (!is_object($document)) {
+                return null;
+            }
+
+            $documents[] = get_object_vars($document);
+        }
+
+        return [
+            'numFound' => $results->numFound,
+            'docs' => $documents,
+        ];
+    }
+
+    public function remove(SolrDemand $demand, string $id): bool
+    {
+        if ($demand->getConnection() === '') {
+            return false;
+        }
+
+        $url = $this->buildBaseUrl($demand) . 'update';
+        $options = [
+            'headers' => [
+                'Content-Type' => 'text/xml',
+            ],
+            'http_errors' => false,
+            'body' => '<delete><id>' . htmlspecialchars($id, ENT_XML1, 'UTF-8') . '</id></delete>',
+        ];
+
+        try {
+            if ($this->requestFactory->request($url, 'POST', $options)->getStatusCode() !== 200) {
+                return false;
+            }
+
+            $options['body'] = '<commit />';
+            return $this->requestFactory->request($url, 'POST', $options)->getStatusCode() === 200;
+        } catch (GuzzleException) {
+            return false;
+        }
+    }
+
+    public function buildBaseUrl(SolrDemand $demand): string
+    {
+        return $demand->getScheme() . '://' . $demand->getHost() . ':' . $demand->getPort() . rtrim($demand->getPath(), '/') . '/';
+    }
+
+    public function buildSelectUrl(SolrDemand $demand): string
+    {
+        return $this->buildBaseUrl($demand) . 'select?' . http_build_query([
+            'q' => $demand->getQuery(),
+            'rows' => $demand->getLimit(),
+            'start' => $demand->getStart(),
+            'fl' => $demand->getFieldList(),
+            'wt' => 'json',
+        ], '', '&', PHP_QUERY_RFC3986);
     }
 }

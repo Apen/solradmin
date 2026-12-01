@@ -1,8 +1,8 @@
 # solradmin
 
-[![Latest Stable Version](https://img.shields.io/packagist/v/apen/recordsmanager?label=version)](https://packagist.org/packages/apen/solradmin)
-[![Total Downloads](https://img.shields.io/packagist/dt/apen/recordsmanager)](https://packagist.org/packages/apen/solradmin)
-[![TYPO3](https://img.shields.io/badge/TYPO3-12.4-orange.svg?style=flat-square)](https://typo3.org/)
+[![Latest Stable Version](https://img.shields.io/packagist/v/apen/solradmin?label=version)](https://packagist.org/packages/apen/solradmin)
+[![Total Downloads](https://img.shields.io/packagist/dt/apen/solradmin)](https://packagist.org/packages/apen/solradmin)
+[![TYPO3](https://img.shields.io/badge/TYPO3-14.3-orange.svg?style=flat-square)](https://typo3.org/)
 [![TYPO3](https://img.shields.io/badge/TYPO3-13.4-orange.svg?style=flat-square)](https://typo3.org/)
 
 >  With this module you can directly access your solr module, search records with an interface, delete some specifics records and do other operations (with multi core support)
@@ -13,7 +13,7 @@ With this module you can directly access your solr module, search records with a
 
 Do not hesitate to contact me if you have any good ideas.
 
-This extension work with the last LTS of TYPO3.
+SolrAdmin supports TYPO3 13.4 LTS and 14.3 LTS.
 
 ## Screenshots
 
@@ -21,13 +21,17 @@ This extension work with the last LTS of TYPO3.
 
 ## Settings
 
-Just install the extension and import the typoscript.
-After, you can tweak the different variables and specify several solr connections :
+Install with `composer require apen/solradmin`. The module is available under **System → Solr Admin**.
 
-```
+The extension loads its default connection settings automatically. Customize them in global TypoScript, for example by calling `ExtensionManagementUtility::addTypoScriptSetup()` from the `ext_localconf.php` of a site package that depends on SolrAdmin. TYPO3 14.3 reads only global TypoScript for this backend module.
+
+To replace the default connection and define your own, use the following setup.
+
+```typoscript
 module.tx_solradmin {
     settings {
         itemsPerPage = 10
+        connections >
         connections {
             dev {
                 scheme = https
@@ -40,4 +44,3 @@ module.tx_solradmin {
     }
 }
 ```
-

@@ -5,6 +5,8 @@
 		<body>
 			<trans-unit id="module.title" xml:space="preserve"><source>Solr Admin</source></trans-unit>
 			<trans-unit id="recordsfind" xml:space="preserve"><source>%s record(s) found for "%s" on solr server "%s"</source></trans-unit>
+			<trans-unit id="solrunavailable" xml:space="preserve"><source>The Solr connection is unavailable or returned an invalid response.</source></trans-unit>
+			<trans-unit id="recordmissing" xml:space="preserve"><source>The Solr record could not be found.</source></trans-unit>
 			<trans-unit id="backtolist" xml:space="preserve"><source>Back to the list</source></trans-unit>
 			<trans-unit id="paginate_overall" xml:space="preserve"><source>Page %s on %s.</source></trans-unit>
 			<trans-unit id="paginate_first" xml:space="preserve"><source>First</source></trans-unit>

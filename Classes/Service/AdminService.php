@@ -7,8 +7,8 @@ namespace Sng\Solradmin\Service;
 class AdminService
 {
     /**
-     * @param array $settings
-     * @return array
+     * @param array<string, array{scheme: string, host: string, port: string, path: string, fieldList: string}> $settings
+     * @return array<string, string>
      */
     public function buildConnectionsSelect(array $settings): array
     {

@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 $EM_CONF['solradmin'] = [
     'title' => 'Solr Administration',
     'description' => 'With this module you can directly access your solr module, search records with an interface, delete some specifics records and do other operations (with multi core support)',
@@ -11,7 +13,7 @@ $EM_CONF['solradmin'] = [
     'author_company' => '',
     'constraints' => [
         'depends' => [
-            'typo3' => '12.4.99-13.4.99',
+            'typo3' => '13.4.0-14.99.99',
         ],
         'conflicts' => [],
         'suggests' => [],

@@ -7,13 +7,18 @@
         {doc.id}
     </h1>
 
-    <a class="btn btn-primary" href="{f:uri.action(arguments:{currentPage:currentPage,overwriteDemand:overwriteDemand},action:'list')}" title="{page.number}">
+    <a class="btn btn-primary" href="{f:uri.action(arguments:{currentPage:currentPage,overwriteDemand:overwriteDemandArray},action:'list')}">
         <f:translate key="backtolist"/>
     </a>
 
+    <f:if condition="{solrUnavailable}">
+        <f:then><f:be.infobox state="2"><f:translate key="solrunavailable" /></f:be.infobox></f:then>
+        <f:else><f:if condition="{doc} == null"><f:be.infobox><f:translate key="recordmissing" /></f:be.infobox></f:if></f:else>
+    </f:if>
+
     <f:for each="{doc}" as="value" key="field">
         <h2>{field}</h2>
-        <p><solradmin:formatValue value="{value}"/></p>
+        <pre><solradmin:formatValue value="{value}"/></pre>
     </f:for>
 
 </f:section>

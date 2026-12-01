@@ -4,31 +4,23 @@ declare(strict_types=1);
 
 namespace Sng\Solradmin\ViewHelpers;
 
-use TYPO3Fluid\Fluid\Core\Rendering\RenderingContextInterface;
 use TYPO3Fluid\Fluid\Core\ViewHelper\AbstractViewHelper;
-use TYPO3Fluid\Fluid\Core\ViewHelper\Traits\CompileWithRenderStatic;
 
 class FormatValueViewHelper extends AbstractViewHelper
 {
-    use CompileWithRenderStatic;
-
-    protected $escapeOutput = false;
-
     public function initializeArguments(): void
     {
         parent::initializeArguments();
-        $this->registerArgument('value', 'mixed', 'Value to fotmat', true);
+        $this->registerArgument('value', 'mixed', 'Value to format', true);
     }
 
-    public static function renderStatic(
-        array $arguments,
-        \Closure $renderChildrenClosure,
-        RenderingContextInterface $renderingContext
-    ) {
-        $value = $arguments['value'];
-        if (is_array($value)) {
-            $value = \TYPO3\CMS\Extbase\Utility\DebuggerUtility::var_dump($value, '', 8, false, true, true);
+    public function render(): string
+    {
+        $value = $this->arguments['value'];
+        if (is_scalar($value)) {
+            return (string) $value;
         }
-        return $value;
+
+        return json_encode($value, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE) ?: '';
     }
 }

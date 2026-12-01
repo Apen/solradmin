@@ -9,237 +9,183 @@ use Sng\Solradmin\Domain\Model\Dto\SolrDemand;
 use Sng\Solradmin\Domain\Repository\AdminRepository;
 use Sng\Solradmin\Pagination\SimplePagination;
 use Sng\Solradmin\Service\AdminService;
+use TYPO3\CMS\Backend\Template\ModuleTemplate;
 use TYPO3\CMS\Backend\Template\ModuleTemplateFactory;
-use TYPO3\CMS\Core\Utility\GeneralUtility;
+use TYPO3\CMS\Core\Authentication\BackendUserAuthentication;
+use TYPO3\CMS\Core\Type\ContextualFeedbackSeverity;
 use TYPO3\CMS\Extbase\Mvc\Controller\ActionController;
 
+/**
+ * @phpstan-type Connections array<string, array{scheme: string, host: string, port: string, path: string, fieldList: string}>
+ */
 class AdminController extends ActionController
 {
-    protected ?AdminRepository $adminRepository = null;
+    private const QUERY_KEY = 'system_solradmin/list/query';
 
-    protected ?AdminService $adminService = null;
-
-    protected ModuleTemplateFactory $moduleTemplateFactory;
-
-    public function __construct(ModuleTemplateFactory $moduleTemplateFactory)
-    {
-        $this->moduleTemplateFactory = $moduleTemplateFactory;
+    public function __construct(
+        private readonly ModuleTemplateFactory $moduleTemplateFactory,
+        private readonly AdminRepository $adminRepository,
+        private readonly AdminService $adminService,
+    ) {
     }
 
-    public function initializeAction(): void
+    protected function initializeAction(): void
     {
         if ($this->arguments->hasArgument('overwriteDemand')) {
-            $propertyMappingConfiguration = $this->arguments->getArgument('overwriteDemand')->getPropertyMappingConfiguration();
-            $propertyMappingConfiguration->allowProperties('query');
-            $propertyMappingConfiguration->allowProperties('connection');
+            $this->arguments->getArgument('overwriteDemand')
+                ->getPropertyMappingConfiguration()
+                ->allowProperties('query', 'connection');
         }
     }
 
-    /**
-     * Output a list view of records
-     *
-     * @param SolrDemand|null $overwriteDemand
-     * @param int $currentPage
-     */
     public function listAction(?SolrDemand $overwriteDemand = null, int $currentPage = 1): ResponseInterface
     {
-        $moduleTemplate = $this->moduleTemplateFactory->create($this->request);
-        $demand = $this->createDemandObjectFromSettingsAndArguments();
-        $demand = $this->overwriteDemandObject($demand, $overwriteDemand);
-        $solrReponse = $this->adminRepository->findAll($demand);
-        $this->buildPagination($solrReponse->response->numFound, $currentPage, $moduleTemplate);
-        $moduleTemplate->assign('currentPage', $currentPage);
-        $moduleTemplate->assign('demand', $demand);
-        $moduleTemplate->assign('overwriteDemand', $overwriteDemand);
-        $moduleTemplate->assign('overwriteDemandArray', $overwriteDemand !== null ? $overwriteDemand->toArray() : []);
-        $moduleTemplate->assign('response', $solrReponse->response);
-        $moduleTemplate->assign('query', $solrReponse->responseHeader);
-        $moduleTemplate->assign('solrurl', $this->adminRepository->buildBaseUrl($demand));
-        $moduleTemplate->assign('connections', $this->adminService->buildConnectionsSelect($this->settings['connections']));
-        $moduleTemplate->getDocHeaderComponent()->disable();
-        return $moduleTemplate->renderResponse('Admin/List');
-    }
+        $currentPage = max(1, $currentPage);
+        $connections = $this->getConnections();
+        $demand = $this->createDemand($connections, $overwriteDemand);
+        $demand->setStart(($currentPage - 1) * $demand->getLimit());
+        $this->getBackendUser()->pushModuleData(self::QUERY_KEY, $demand->getQuery());
+        $response = $this->adminRepository->findAll($demand);
 
-    /**
-     * Output a list view of records
-     *
-     * @param string $solrid
-     * @param array $overwriteDemand
-     * @param int $currentPage
-     */
-    public function detailAction(string $solrid, array $overwriteDemand = [], int $currentPage = 1): ResponseInterface
-    {
-        $moduleTemplate = $this->moduleTemplateFactory->create($this->request);
-        $demand = $this->createDemandObjectFromSettingsAndArguments();
-        $demand->setQuery('id:' . $solrid);
-        $demand->setFieldList('*');
-        $demand->setStart(0);
-        $solrReponse = $this->adminRepository->findAll($demand);
-        $moduleTemplate->assign('currentPage', $currentPage);
-        $moduleTemplate->assign('demand', $demand);
-        $moduleTemplate->assign('overwriteDemand', $overwriteDemand);
-        $moduleTemplate->assign('doc', get_object_vars($solrReponse->response->docs[0]));
-        $moduleTemplate->assign('query', $solrReponse->responseHeader);
-        $moduleTemplate->getDocHeaderComponent()->disable();
-        return $moduleTemplate->renderResponse('Admin/Detail');
-    }
-
-    /**
-     * Output a list view of records
-     *
-     * @param string $solrid
-     * @param array|null $overwriteDemand
-     * @param int $currentPage
-     */
-    public function deleteAction(string $solrid, ?array $overwriteDemand = null, int $currentPage = 1): ResponseInterface
-    {
-        $demand = $this->createDemandObjectFromSettingsAndArguments();
-        if (!empty($solrid)) {
-            $this->adminRepository->remove($demand, $solrid);
-        }
-
-        return $this->redirect(
-            'list',
-            'Admin',
-            'solradmin',
-            [
-                'overwriteDemand' => $overwriteDemand,
-                'currentPage' => $currentPage,
-            ]
-        );
-    }
-
-    /**
-     * @param int $nbItems
-     * @param int $currentPage
-     */
-    protected function buildPagination(int $nbItems, int $currentPage, $moduleTemplate): void
-    {
-        if ($nbItems > 0) {
-            $pagination = GeneralUtility::makeInstance(
-                SimplePagination::class,
-                $nbItems,
-                $currentPage,
-                (int)$this->settings['itemsPerPage']
-            );
+        $moduleTemplate = $this->createModuleTemplate();
+        if ($response !== null && $response['numFound'] > 0) {
+            $pagination = new SimplePagination($response['numFound'], $currentPage, $demand->getLimit());
             $pagination->setMaximumNumberOfLinks(10);
             $pagination->generate();
             $moduleTemplate->assign('pagination', $pagination);
         }
+
+        $moduleTemplate->assignMultiple([
+            'currentPage' => $currentPage,
+            'demand' => $demand,
+            'overwriteDemandArray' => $demand->toArray(),
+            'response' => $response,
+            'solrUnavailable' => $response === null,
+            'solrurl' => $this->adminRepository->buildBaseUrl($demand),
+            'connections' => $this->adminService->buildConnectionsSelect($connections),
+        ]);
+        return $moduleTemplate->renderResponse('Admin/List');
+    }
+
+    public function detailAction(string $solrid, ?SolrDemand $overwriteDemand = null, int $currentPage = 1): ResponseInterface
+    {
+        $demand = $this->createDemand($this->getConnections(), $overwriteDemand);
+        $listArguments = $demand->toArray();
+        $demand->setQuery('{!term f=id}' . $solrid);
+        $demand->setFieldList('*');
+        $demand->setLimit(1);
+
+        $response = $this->adminRepository->findAll($demand);
+
+        $moduleTemplate = $this->createModuleTemplate();
+        $moduleTemplate->assignMultiple([
+            'currentPage' => $currentPage,
+            'overwriteDemandArray' => $listArguments,
+            'doc' => $response['docs'][0] ?? null,
+            'solrUnavailable' => $response === null,
+        ]);
+        return $moduleTemplate->renderResponse('Admin/Detail');
+    }
+
+    public function deleteAction(string $solrid, ?SolrDemand $overwriteDemand = null, int $currentPage = 1): ResponseInterface
+    {
+        if ($this->request->getMethod() !== 'POST') {
+            return $this->htmlResponse('')->withStatus(405)->withHeader('Allow', 'POST');
+        }
+
+        $demand = $this->createDemand($this->getConnections(), $overwriteDemand);
+        if ($solrid !== '' && !$this->adminRepository->remove($demand, $solrid)) {
+            $this->addFlashMessage('The Solr record could not be deleted.', '', ContextualFeedbackSeverity::ERROR);
+        }
+
+        return $this->redirect('list', null, null, [
+            'overwriteDemand' => $demand->toArray(),
+            'currentPage' => $currentPage,
+        ]);
+    }
+
+    private function createModuleTemplate(): ModuleTemplate
+    {
+        $moduleTemplate = $this->moduleTemplateFactory->create($this->request);
+        $moduleTemplate->getDocHeaderComponent()->disable();
+        return $moduleTemplate;
     }
 
     /**
-     * Create the demand object which define which records will get shown
-     *
-     * @return \Sng\Solradmin\Domain\Model\Dto\SolrDemand
+     * @return Connections
      */
-    protected function createDemandObjectFromSettingsAndArguments(): SolrDemand
+    private function getConnections(): array
     {
-        $demand = GeneralUtility::makeInstance(SolrDemand::class);
-        $demand = $this->buildConnectionDemand($demand);
-
-        if ($this->settings['itemsPerPage'] !== '') {
-            $demand->setLimit((int)$this->settings['itemsPerPage']);
+        $connections = $this->settings['connections'] ?? [];
+        if (!is_array($connections)) {
+            return [];
         }
 
-        if ($this->request->hasArgument('currentPage')) {
-            $demand->setStart(((int)$this->request->getArgument('currentPage') - 1) * (int)$this->settings['itemsPerPage']);
-        }
-
-        if ($this->request->hasArgument('overwriteDemand')) {
-            $overwriteDemand = $this->request->getArgument('overwriteDemand');
-            if ($overwriteDemand['query'] !== '') {
-                $demand->setQuery($overwriteDemand['query']);
+        $configuredConnections = [];
+        foreach ($connections as $key => $connection) {
+            if (!is_string($key) || !is_array($connection)) {
+                continue;
             }
-            if ($overwriteDemand['connection'] !== '') {
-                $demand = $this->buildConnectionDemand($demand, $this->settings['connections'][$overwriteDemand['connection']]);
-            }
+
+            $configuredConnections[$key] = [
+                'scheme' => $this->getConnectionValue($connection, 'scheme', 'http'),
+                'host' => $this->getConnectionValue($connection, 'host', '127.0.0.1'),
+                'port' => $this->getConnectionValue($connection, 'port', '8983'),
+                'path' => $this->getConnectionValue($connection, 'path', '/solr/'),
+                'fieldList' => $this->getConnectionValue($connection, 'fieldList', 'id'),
+            ];
         }
 
-        $querySaved = $GLOBALS['BE_USER']->getModuleData('system_solradmin/list/query');
-        if ($querySaved ?? false) {
-            $demand->setQuery($querySaved);
-        }
-
-        return $demand;
+        return $configuredConnections;
     }
 
     /**
-     * @param \Sng\Solradmin\Domain\Model\Dto\SolrDemand $demand
-     * @param array $connection
-     * @return \Sng\Solradmin\Domain\Model\Dto\SolrDemand
+     * @param array<array-key, mixed> $connection
      */
-    protected function buildConnectionDemand(SolrDemand $demand, array $connection = []): SolrDemand
+    private function getConnectionValue(array $connection, string $key, string $default): string
     {
-        if (empty($connection)) {
-            // get the first connection by default
-            $connection = reset($this->settings['connections']);
+        $value = $connection[$key] ?? null;
+        return is_string($value) && $value !== '' ? $value : $default;
+    }
+
+    /**
+     * @param Connections $connections
+     */
+    private function createDemand(array $connections, ?SolrDemand $overwriteDemand): SolrDemand
+    {
+        $demand = new SolrDemand();
+        $connectionName = $overwriteDemand?->getConnection() ?? '';
+        if (!isset($connections[$connectionName])) {
+            $connectionName = array_key_first($connections) ?? '';
         }
 
-        if ($connection['scheme'] !== '') {
+        $connection = $connections[$connectionName] ?? null;
+        if ($connection !== null) {
+            $demand->setConnection($connectionName);
             $demand->setScheme($connection['scheme']);
-        }
-
-        if ($connection['host'] !== '') {
             $demand->setHost($connection['host']);
-        }
-
-        if ($connection['port'] !== '') {
             $demand->setPort($connection['port']);
-        }
-
-        if ($connection['path'] !== '') {
             $demand->setPath($connection['path']);
-        }
-
-        if ($connection['fieldList'] !== '') {
             $demand->setFieldList($connection['fieldList']);
         }
 
-        return $demand;
-    }
-
-    /**
-     * Overwrites a given demand object by an propertyName =>  $propertyValue array
-     *
-     * @param \Sng\Solradmin\Domain\Model\Dto\SolrDemand $demand Demand
-     * @param SolrDemand|null $overwriteDemand OwerwriteDemand
-     *
-     * @return \Sng\Solradmin\Domain\Model\Dto\SolrDemand
-     */
-    protected function overwriteDemandObject(SolrDemand $demand, ?SolrDemand $overwriteDemand = null): SolrDemand
-    {
-        if ($overwriteDemand !== null) {
-            if ($overwriteDemand->getQuery() !== '*:*') {
-                $demand->setQuery($overwriteDemand->getQuery());
-            }
-            if ($overwriteDemand->getConnection() !== '') {
-                $demand = $this->buildConnectionDemand(
-                    $demand,
-                    $this->settings['connections'][$overwriteDemand->getConnection()]
-                );
-            }
+        $itemsPerPage = $this->settings['itemsPerPage'] ?? null;
+        $demand->setLimit(is_numeric($itemsPerPage) ? max(1, (int) $itemsPerPage) : 10);
+        $query = $overwriteDemand?->getQuery() ?? $this->getBackendUser()->getModuleData(self::QUERY_KEY);
+        if (is_string($query) && $query !== '') {
+            $demand->setQuery($query);
         }
 
-        // store demand on user
-        $GLOBALS['BE_USER']->pushModuleData('system_solradmin/list/query', $demand->getQuery());
-
         return $demand;
     }
 
-    /**
-     * @param \Sng\Solradmin\Domain\Repository\AdminRepository $adminRepository
-     */
-    public function injectAdminRepository(AdminRepository $adminRepository): void
+    private function getBackendUser(): BackendUserAuthentication
     {
-        $this->adminRepository = $adminRepository;
-    }
+        $backendUser = $GLOBALS['BE_USER'] ?? null;
+        if (!$backendUser instanceof BackendUserAuthentication) {
+            throw new \LogicException('SolrAdmin requires an authenticated backend user.', 1796113800);
+        }
 
-    /**
-     * @param \Sng\Solradmin\Service\AdminService $adminService
-     */
-    public function injectAdminService(AdminService $adminService): void
-    {
-        $this->adminService = $adminService;
+        return $backendUser;
     }
 }

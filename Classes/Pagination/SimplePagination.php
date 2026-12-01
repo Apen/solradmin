@@ -6,34 +6,25 @@ namespace Sng\Solradmin\Pagination;
 
 class SimplePagination
 {
-    protected int $nbItems = 0;
-
-    protected int $currentPage = 1;
-
     protected int $numberOfPages = 0;
 
     protected int $maximumNumberOfLinks = 99;
 
-    /**
-     * @var int|float
-     */
-    protected $displayRangeStart;
+    protected int $displayRangeStart = 1;
+
+    protected int $displayRangeEnd = 1;
 
     /**
-     * @var int|float
+     * @var list<array{number: int, isCurrent: bool}>
      */
-    protected $displayRangeEnd;
+    protected array $pages = [];
 
-    /**
-     * @var array
-     */
-    protected $pages = [];
-
-    public function __construct(int $nbItems, int $currentPage, int $itemsPerPage)
-    {
-        $this->nbItems = $nbItems;
-        $this->currentPage = $currentPage;
-        $this->numberOfPages = max(1, (int)ceil($nbItems / $itemsPerPage));
+    public function __construct(
+        protected int $nbItems,
+        protected int $currentPage,
+        int $itemsPerPage
+    ) {
+        $this->numberOfPages = max(1, (int) ceil($this->nbItems / $itemsPerPage));
     }
 
     public function getPreviousPageNumber(): ?int
@@ -63,7 +54,10 @@ class SimplePagination
         $this->calculateDisplayRange();
         $pages = [];
         for ($i = $this->displayRangeStart; $i <= $this->displayRangeEnd; ++$i) {
-            $pages[] = ['number' => $i, 'isCurrent' => $i === $this->currentPage];
+            $pages[] = [
+                'number' => $i,
+                'isCurrent' => $i === $this->currentPage,
+            ];
         }
 
         $this->pages = $pages;
@@ -90,7 +84,7 @@ class SimplePagination
             $maximumNumberOfLinks = $this->numberOfPages;
         }
 
-        $delta = floor($maximumNumberOfLinks / 2);
+        $delta = intdiv($maximumNumberOfLinks, 2);
         $this->displayRangeStart = $this->currentPage - $delta;
         $this->displayRangeEnd = $this->currentPage + $delta - ($maximumNumberOfLinks % 2 === 0 ? 1 : 0);
         if ($this->displayRangeStart < 1) {
@@ -101,45 +95,33 @@ class SimplePagination
             $this->displayRangeStart -= $this->displayRangeEnd - $this->numberOfPages;
         }
 
-        $this->displayRangeStart = (int)max($this->displayRangeStart, 1);
-        $this->displayRangeEnd = (int)min($this->displayRangeEnd, $this->numberOfPages);
+        $this->displayRangeStart = max($this->displayRangeStart, 1);
+        $this->displayRangeEnd = min($this->displayRangeEnd, $this->numberOfPages);
     }
 
-    /**
-     * @param int $maximumNumberOfLinks
-     */
     public function setMaximumNumberOfLinks(int $maximumNumberOfLinks): void
     {
         $this->maximumNumberOfLinks = $maximumNumberOfLinks;
     }
 
     /**
-     * @return array
+     * @return list<array{number: int, isCurrent: bool}>
      */
     public function getPages(): array
     {
         return $this->pages;
     }
 
-    /**
-     * @return bool
-     */
     public function getHasLessPages(): bool
     {
         return $this->displayRangeStart > 2;
     }
 
-    /**
-     * @return bool
-     */
     public function getHasMorePages(): bool
     {
         return $this->displayRangeEnd + 1 < $this->numberOfPages;
     }
 
-    /**
-     * @return int
-     */
     public function getCurrentPage(): int
     {
         return $this->currentPage;
