@@ -71,7 +71,7 @@ class AdminController extends ActionController
     {
         $demand = $this->createDemand($this->getConnections(), $overwriteDemand);
         $listArguments = $demand->toArray();
-        $demand->setQuery('{!term f=id}' . $solrid);
+        $demand->setQuery('id:"' . addcslashes($solrid, "\\\"") . '"');
         $demand->setFieldList('*');
         $demand->setLimit(1);
 
